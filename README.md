@@ -36,3 +36,5 @@ It runs only on Google Docs documents, asks for no extra permissions and sends n
 Download the new version, replace the files in your folder, click the reload arrow on `chrome://extensions` and refresh your documents.
 
 This is an unofficial project and is not connected to Google.
+
+Works as of 26 December 2026
