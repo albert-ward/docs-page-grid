@@ -1,6 +1,6 @@
 # Docs Page Grid
 
-A Chrome extension that shows Google Docs pages side by side, as Word does. You edit the document as normal.
+A Chrome extension that shows Google Docs pages side by side, like Word does.
 
 ## Install
 
