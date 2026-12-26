@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Docs Page Grid",
+  "version": "1.2",
+  "description": "Shows Google Docs pages side by side, as Word does. Runs only in Google Docs and sends nothing anywhere.",
+  "icons": {"128": "icon.png"},
+  "content_scripts": [
+    {
+      "matches": ["https://docs.google.com/document/*"],
+      "js": ["grid.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    }
+  ]
+}
