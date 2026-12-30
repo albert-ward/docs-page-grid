@@ -83,7 +83,7 @@
         if (c && c + span > cols) next();
         if (!c) rows.push({gy, top: y, h: 0});
         const cell = span * w + (span - 1) * GAP;
-        T.push({top: y, w: pw, h: ph, nl: mid - pw / 2, gx: Math.max(4, x0 + c * (w + GAP) + (cell - pw) / 2), gy, row: rows.length - 1});
+        T.push({top: y, w: pw, h: ph, nl: mid - pw / 2, gx: cols === 1 ? mid - pw / 2 : Math.max(4, x0 + c * (w + GAP) + (cell - pw) / 2), gy, row: rows.length - 1});
         tall = Math.max(tall, ph); c += span; y += ph + gap;
       }
       next();
@@ -96,6 +96,7 @@
     if (fits) scans.n = 0; else if (!scanning && G.on) { clearTimeout(scanT); scanT = setTimeout(scan, 350); }
     const text = `.kix-rotatingtilemanager,.kix-scrollareadocumentplugin{height:${tallAll}px!important}
       .kix-rotatingtilemanager{overflow:visible!important}.kix-appview-editor{overflow-x:hidden!important;${off ? `height:calc(100vh - ${off}px)!important` : ''}}
+      [data-press] :is(.docos-anchoreddocoview,${FLOAT}),[data-press] :is(.docos-anchoreddocoview,${FLOAT}) *{pointer-events:none!important}
       .docos-anchoreddocoview:not(.docos-docoview-active){visibility:hidden!important}.docs-vertical-ruler{opacity:0!important;pointer-events:none!important}
       ${off ? `.left-sidebar-container,.left-sidebar-container-content,.navigation-widget{max-height:calc(100vh - ${off}px)!important}.navigation-widget-content{max-height:calc(100vh - ${off + 56}px)!important}` : ''}`;
     if (css.textContent !== text) css.textContent = text;
@@ -148,6 +149,14 @@
     const over = left + shift(i)[0] + e.offsetWidth - (ed.clientWidth - 8);
     return over > 0 ? -over : 0;
   };
+  // Comments go beside the page they belong to, over a neighbour if need be, but not over the text itself
+  const beside = (e, left, i) => {
+    if (G.cols === 1) return fit(e, left, i);
+    const g = T[i], w = e.offsetWidth, end = ed.clientWidth - 8, slack = g.w * 0.11;
+    const right = Math.min(g.gx + g.w + 4, end - w), before = Math.max(4, g.gx - w - 4);
+    const over = [g.gx + g.w - right, before + w - g.gx];
+    return (over[0] <= slack || over[0] <= over[1] ? right : before) - left - shift(i)[0];
+  };
   const overlays = () => {
     seen = new Set();
     const walk = (e, y0, box) => {
@@ -168,7 +177,7 @@
     if (d) for (const c of d.querySelectorAll('.docos-anchoreddocoview')) {
       const y = pos(c); if (y === null) continue;
       const i = at(y + (parseFloat(d.style.top) || 0)), left = (parseFloat(d.style.left) || 0) + (parseFloat(c.style.left) || 0);
-      put(c, y + (parseFloat(d.style.top) || 0), fit(c, left, i));
+      put(c, y + (parseFloat(d.style.top) || 0), beside(c, left, i));
     }
     for (const e of moved) if (!seen.has(e)) { reset(e); moved.delete(e); }
   };
@@ -226,8 +235,9 @@
     const back = rows.find(q => Math.abs(q.top - m.t0 - v) < 2);
     if (back) { setV(back.gy - m.t0); return; }
     if (Math.abs(v - from) < 2) return;
-    const y = v >= from ? v + need() - 70 : v + 70;
-    setV(Math.max(0, y + shift(at(y))[1] - H() / 2));
+    const y = v >= from ? v + need() - 70 : v + 70, g = y + shift(at(y))[1];
+    if (g > V() + 60 && g < V() + H() - 60) return;
+    setV(Math.max(0, g - H() / 2));
   };
   // It scrolls in small steps, so play along until it stops and only then move the page
   const steer = v => {
@@ -247,6 +257,9 @@
     const g = m.base + T[i].gy - m.t0 + y, v = V(), h = H();
     if (g < v + 90 || g > v + h - 70) setV(Math.max(0, g - h / 3));
   };
+  // A comment box takes focus before it has been moved to its page, and Chrome would scroll to the old spot
+  const focus = HTMLElement.prototype.focus;
+  HTMLElement.prototype.focus = function (o) { return focus.call(this, G.on && ed?.contains(this) ? {...o, preventScroll: true} : o); };
   // Search: Docs paints the current match in this green, which gives its exact position
   const GREEN = '#6dd58c', CP = CanvasRenderingContext2D.prototype, fill = CP.fill, PP = Path2D.prototype;
   let seek = 0, hit = null, hitT = 0, sel = '', card = null;
@@ -324,14 +337,25 @@
     };
     requestAnimationFrame(step);
   };
+  const letGo = () => { drag = false; edge = 0; ed?.removeAttribute('data-press'); };
+  const release = (x, y) => tm.dispatchEvent(new MouseEvent('mouseup', {bubbles: true, cancelable: true, view: window, clientX: x, clientY: y}));
+  let heard = false; document.addEventListener('mouseup', () => { heard = true; });
   const onMouse = e => {
     if (e.type === 'mousedown' || e.type === 'click') act = performance.now();
     if (!G.on || !m || !(e.target instanceof Element)) return;
+    if (drag && e.type === 'mousemove' && !e.buttons && e.isTrusted) {
+      // the button was let go outside the window
+      release(e.clientX, e.clientY); letGo();
+    }
     const t = e.target, r0 = ed.getBoundingClientRect();
     const onPage = t === ed ? e.clientX < r0.left + ed.clientWidth : ed.contains(t) && !t.closest(FLOAT + ',.gr_no_print,.kix-discussion-plugin,.docos-emoji-picker-plugin,.kix-scrollbararea,.docs-border-selection-button-normal');
     if (!onPage && !drag) return;
-    if (e.type === 'mousedown') drag = true;
-    if (e.type === 'mouseup') { drag = false; edge = 0; }
+    if (e.type === 'mousedown') { drag = true; ed.setAttribute('data-press', ''); }
+    if (e.type === 'mouseup') {
+      letGo();
+      // something else on the page may swallow this, which would leave Docs selecting text
+      if (e.isTrusted) { heard = false; const {clientX, clientY} = e; setTimeout(() => { if (!heard && G.on) release(clientX, clientY); }, 0); }
+    }
     if (e.type === 'mousemove' && drag) {
       last = {clientX: e.clientX, clientY: e.clientY};
       edge = e.clientY > r0.top + H() - 15 ? 1 : e.clientY < r0.top + 15 ? -1 : 0;
@@ -380,7 +404,7 @@
   };
   const disable = () => {
     const keep = m ? rowTop() : V();
-    G.on = false; mo?.disconnect(); ro?.disconnect(); css?.remove(); drag = false; lastCur = '';
+    G.on = false; mo?.disconnect(); ro?.disconnect(); css?.remove(); letGo(); lastCur = '';
     if (ed) ['scrollTop', 'clientHeight', 'scrollHeight'].forEach(k => delete ed[k]);
     ed.removeEventListener('scroll', onScroll, true); G.key = ''; delete tm.getBoundingClientRect; document.removeEventListener('transitionend', onTransition, true);
     [...pages(), ...moved, ...rulers].forEach(reset); moved.clear();
