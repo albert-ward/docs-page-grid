@@ -121,7 +121,9 @@
     onScroll(); ed.dispatchEvent(new Event('scroll')); layout();
   };
   const seekIn = (list, f) => { let a = 0, b = list.length - 1; while (a < b) { const c = (a + b + 1) >> 1; if (f(list[c])) a = c; else b = c - 1; } return a; };
-  const shift = i => { const g = T[i]; return [g.gx - g.nl, g.gy - g.top]; };
+  // Move pages by whole screen pixels only, or Chrome blurs the text
+  const snap = v => Math.round(v * devicePixelRatio) / devicePixelRatio;
+  const shift = i => { const g = T[i]; return [snap(g.gx - g.nl), snap(g.gy - g.top)]; };
   const idx = p => { const y = top(p); return seekIn(T, g => g.top <= y + 4); };
   const at = y => seekIn(T, g => m.base + g.top - m.t0 <= y);
   const row0 = () => seekIn(rows, q => m.base + q.gy - m.t0 <= V());
@@ -132,7 +134,7 @@
   const onScroll = () => { if (G.on && m) rep = rowTop(); };
   const lag = () => V() - reported();
   const place = (e, i, dx = 0) => {
-    const [x0, y] = shift(i), x = x0 + dx, v = `${x.toFixed(2)}px ${y.toFixed(2)}px`;
+    const [x0, y] = shift(i), x = snap(x0 + dx), v = `${x.toFixed(4)}px ${y.toFixed(4)}px`;
     if (e.__gv !== v || !e.style.translate) { e.__gv = v; e.style.translate = v; }
   };
   const pos = e => {
